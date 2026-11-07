@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SSF Receiver Demo</title>
+<style>
+  body { font: 14px system-ui, sans-serif; max-width: 880px; margin: 2rem auto; padding: 0 1rem; color: #212529; }
+  h1 { font-size: 1.3rem; }
+  button { padding: .4rem .9rem; margin-right: .4rem; cursor: pointer; }
+  #status { margin: 1rem 0; padding: .6rem .8rem; background: #f1f3f5; border-radius: 6px; }
+  .err { color: #c92a2a; }
+  .ev { border: 1px solid #dee2e6; border-radius: 6px; margin: .6rem 0; padding: .6rem .8rem; }
+  .ok { color: #2b8a3e; font-weight: 600; } .ng { color: #c92a2a; font-weight: 600; }
+  pre { background: #f8f9fa; padding: .5rem; overflow: auto; margin: .4rem 0 0; }
+  code { font-size: 12px; }
+</style>
+</head>
+<body>
+<h1>SSF Receiver Demo <small>(caep.dev / poll)</small></h1>
+<div>
+  <button id="create">Create stream</button>
+  <button id="verify">Request verification event</button>
+  <button id="delete">Delete stream</button>
+</div>
+<div id="status">loading…</div>
+<p>Received SETs (with JWKS signature verification result). Send a test event from the caep.dev site and it should arrive within a few seconds.</p>
+<div id="events"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const post = (m, u) => fetch(u, { method: m }).then((r) => r.json()).then((j) => { if (j.error) alert(j.error); return j; });
+
+function renderStatus(s) {
+  $("status").innerHTML =
+    `stream_id: <code>${esc(s.streamId ?? "(none)")}</code>` +
+    (s.lastError ? `<div class="err">${esc(s.lastError)}</div>` : "");
+}
+function renderEvent(e) {
+  const d = document.createElement("div");
+  d.className = "ev";
+  d.innerHTML =
+    `<div><b>${esc(e.eventTypes.map((t) => t.split("/").pop()).join(", "))}</b> ` +
+    `<span class="${e.verified ? "ok" : "ng"}">${e.verified ? "Signature OK" : "Verification failed: " + esc(e.error)}</span> ` +
+    `<small>${esc(e.receivedAt)}</small></div><pre>${esc(JSON.stringify(e.payload, null, 2))}</pre>`;
+  $("events").prepend(d);
+}
+
+fetch("/api/state").then((r) => r.json()).then((s) => {
+  renderStatus(s);
+  [...s.events].reverse().forEach(renderEvent);
+});
+const es = new EventSource("/events");
+es.addEventListener("status", (m) => renderStatus(JSON.parse(m.data)));
+es.addEventListener("set", (m) => renderEvent(JSON.parse(m.data)));
+
+$("create").onclick = () => post("POST", "/api/stream");
+$("verify").onclick = () => post("POST", "/api/verify");
+$("delete").onclick = () => confirm("Delete the stream?") && post("DELETE", "/api/stream");
+</script>
+</body>
+</html>
